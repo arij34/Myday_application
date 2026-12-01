@@ -1,0 +1,26 @@
+{% extends "planner/base.html" %}{% load planner_extras %}{% block title %}Habitudes · MyDay{% endblock %}{% block heading %}Suivi des habitudes{% endblock %}
+{% block content %}
+<style>
+.habit-calendar{max-height:360px;overflow:auto;padding-top:0}
+.habit-calendar-head{position:sticky;top:0;z-index:1;background:var(--card);padding-top:22px}
+.habit-list{max-height:480px;overflow-y:auto;padding-right:6px}
+</style>
+<div class="section-title"><p>La régularité se construit un jour après l'autre.</p><a class="button" href="{% url 'planner:habit_create' %}">+ Ajouter une habitude</a></div>
+<section class="card habit-day-navigation">
+  <a class="button secondary" href="{% url 'planner:habits' %}?day={{ previous_day|date:'Y-m-d' }}">← Jour précédent</a>
+  <form method="get" class="habit-date-picker">
+    <label for="habit-day">Jour suivi</label>
+    <input id="habit-day" type="date" name="day" value="{{ selected_day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}">
+    <button class="button secondary">Afficher</button>
+  </form>
+  {% if selected_day < today %}
+  <a class="button secondary" href="{% url 'planner:habits' %}?day={{ next_day|date:'Y-m-d' }}">Jour suivant →</a>
+  {% else %}
+  <span class="button secondary disabled-button">Jour suivant →</span>
+  {% endif %}
+</section>
+<p class="selected-habit-date">Suivi du {{ selected_day|french_date }}</p>
+<section class="card habit-calendar"><div class="habit-calendar-head"><h2>Cette semaine</h2>{% for day in week_dates %}<span>{{ day|french_date:"day"|slice:":2"|capfirst }}<small>{{ day|date:"d" }}</small></span>{% endfor %}</div>
+{% for habit in habits %}<div class="habit-calendar-row"><div class="habit-name"><b>{{ habit.name }}</b><small>{{ habit.get_frequency_display }}{% if habit.frequency == "custom" %} · {{ habit.custom_days }}{% endif %}</small></div>{% for done in habit.week_status %}<span class="calendar-dot {% if done %}done{% endif %}">{% if done %}✓{% endif %}</span>{% endfor %}</div>{% empty %}<p class="empty">Aucune habitude active.</p>{% endfor %}</section>
+<div class="habit-list">{% for habit in habits %}<article class="card habit-line"><form method="post" action="{% url 'planner:habit_complete' habit.pk %}">{% csrf_token %}<input type="hidden" name="selected_day" value="{{ selected_day|date:'Y-m-d' }}"><button class="habit-check {% if habit.completed_selected_day %}checked{% endif %}" aria-label="Valider {{ habit.name }} au {{ selected_day|date:'d/m/Y' }}" {% if not habit.can_complete_selected_day %}disabled title="Cette habitude se valide uniquement le vendredi"{% endif %}>✓</button></form><div><h2>{{ habit.name }}</h2><small>{% if habit.frequency == "weekly" %}{{ habit.rate }} % cette semaine{% else %}{{ habit.rate }} % cette semaine · série de {{ habit.streak }} jour{{ habit.streak|pluralize }}{% endif %}</small></div><a href="{% url 'planner:habit_edit' habit.pk %}">Modifier</a><form method="post" action="{% url 'planner:habit_delete' habit.pk %}" class="inline">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cette habitude ?">Supprimer</button></form></article>{% endfor %}</div>
+{% endblock %}

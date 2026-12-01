@@ -1,0 +1,376 @@
+﻿### planner\forms.py
+import json
+
+from django import forms
+from django.forms import inlineformset_factory
+from .models import (
+    Category, DailyJournal, Goal, GoalMilestone, Habit, PhysicalProfile,
+    Exercise, Task, WeightMeasurement, WorkoutExercise, WorkoutSession,
+)
+
+
+class DateInput(forms.DateInput):
+    input_type = "date"
+
+
+class TaskForm(forms.ModelForm):
+    class Meta:
+        model = Task
+        fields = "__all__"
+        widgets = {"planned_date": DateInput(), "due_date": DateInput()}
+        labels = {
+            "title": "Titre", "description": "Description", "category": "CatÃ©gorie",
+            "priority": "PrioritÃ©", "status": "Statut", "repetition": "RÃ©pÃ©tition",
+            "notes": "Notes complÃ©mentaires", "planned_date": "Date de rÃ©alisation",
+            "due_date": "Date limite", "goal": "Objectif associÃ©",
+        }
+        help_texts = {
+            "title": "Le nom court de la tÃ¢che. Exemple : RÃ©viser le module Mobile.",
+            "description": "Les dÃ©tails de ce que vous devez faire. Exemple : RÃ©viser le chapitre 2 et faire les exercices.",
+            "category": "Le domaine de la tÃ¢che. Exemple : Ã‰tudes, Sport, SantÃ© ou Personnel.",
+            "planned_date": "Le jour oÃ¹ vous souhaitez rÃ©aliser la tÃ¢che.",
+            "due_date": "La date limite, si la tÃ¢che en a une.",
+            "priority": "L'importance de la tÃ¢che. Exemple : Haute, Moyenne ou Basse.",
+            "status": "L'Ã©tat d'avancement : Ã€ faire, En cours ou TerminÃ©e.",
+            "repetition": "Indique si la tÃ¢che revient rÃ©guliÃ¨rement : aucune, quotidienne ou hebdomadaire.",
+            "notes": "Un complÃ©ment utile, un lien local ou une prÃ©cision Ã  retenir.",
+            "goal": "Facultatif : l'objectif auquel cette tÃ¢che contribue.",
+        }
+
+
+class WeeklyTaskForm(forms.ModelForm):
+    class Meta:
+        model = Task
+        fields = ["title", "priority", "status"]
+        labels = {"title": "Titre", "priority": "PrioritÃ©", "status": "Statut"}
+
+
+class GoalForm(forms.ModelForm):
+    class Meta:
+        model = Goal
+        fields = "__all__"
+        widgets = {"target_date": DateInput()}
+        labels = {"title": "Titre", "description": "Description", "category": "CatÃ©gorie", "target_date": "Date cible", "status": "Statut", "progress": "Progression"}
+
+
+class MilestoneForm(forms.ModelForm):
+    position = forms.IntegerField(required=False, min_value=0, initial=0)
+
+    class Meta:
+        model = GoalMilestone
+        fields = ["title", "position"]
+        labels = {"title": "Titre de l'Ã©tape", "position": "Position"}
+
+
+class HabitForm(forms.ModelForm):
+    class Meta:
+        model = Habit
+        fields = "__all__"
+        labels = {"name": "Nom", "description": "Description", "frequency": "FrÃ©quence", "custom_days": "Jours personnalisÃ©s", "active": "Active"}
+
+
+class JournalForm(forms.ModelForm):
+    class Meta:
+        model = DailyJournal
+        exclude = ["date"]
+        labels = {
+            "activities": "Qu'ai-je fait aujourd'hui ?",
+            "achievements": "Mes rÃ©ussites",
+            "gratitude": "De quoi suis-je reconnaissante ?",
+            "difficulties": "DifficultÃ©s rencontrÃ©es",
+            "tomorrow": "Que puis-je amÃ©liorer demain ?",
+            "mood": "Mon humeur",
+        }
+
+
+class CategoryForm(forms.ModelForm):
+    color = forms.CharField(label="Couleur", initial="#D9B8A7")
+
+    class Meta:
+        model = Category
+        fields = ["name", "color"]
+        labels = {"name": "Nom de la catÃ©gorie", "color": "Couleur"}
+
+
+class PhysicalProfileForm(forms.ModelForm):
+    class Meta:
+        model = PhysicalProfile
+        fields = ["weight_kg", "height_cm", "target_weight_kg", "weight_updated_at", "training_days"]
+        widgets = {"weight_updated_at": DateInput()}
+        labels = {
+            "weight_kg": "Poids actuel (kg)", "height_cm": "Taille (cm)",
+            "target_weight_kg": "Objectif de poids (kg)", "weight_updated_at": "Date de mise Ã  jour",
+            "training_days": "Jours d'entraÃ®nement habituels",
+        }
+
+    def clean_training_days(self):
+        value = self.cleaned_data["training_days"]
+        if value:
+            days = value.split(",")
+            if any(not item.strip().isdigit() or int(item.strip()) not in range(7) for item in days):
+                raise forms.ValidationError("Utilisez des jours de 0 Ã  6 sÃ©parÃ©s par des virgules.")
+        return value
+
+
+class WeightMeasurementForm(forms.ModelForm):
+    class Meta:
+        model = WeightMeasurement
+        fields = ["weight_kg", "measured_at"]
+        widgets = {"measured_at": DateInput()}
+        labels = {"weight_kg": "Poids (kg)", "measured_at": "Date de la mesure"}
+
+
+class WorkoutSessionForm(forms.ModelForm):
+    title = forms.CharField(required=True, label="Nom de la sÃ©ance")
+
+    class Meta:
+        model = WorkoutSession
+        fields = ["title", "session_date", "session_type", "status", "duration_minutes", "notes"]
+        widgets = {"session_date": DateInput()}
+        labels = {
+            "title": "Nom de la sÃ©ance", "session_date": "Date de la sÃ©ance", "session_type": "Type de sÃ©ance",
+            "status": "Statut", "duration_minutes": "DurÃ©e (minutes)", "notes": "Notes personnelles",
+        }
+
+    def clean_duration_minutes(self):
+        value = self.cleaned_data["duration_minutes"]
+        if value < 0 or value > 1440:
+            raise forms.ValidationError("La durÃ©e doit Ãªtre comprise entre 0 et 1440 minutes.")
+        return value
+
+
+class WorkoutExerciseForm(forms.ModelForm):
+    library_exercise = forms.ModelChoiceField(
+        queryset=Exercise.objects.all(), required=False, label="Exercice de la bibliothÃ¨que",
+    )
+    exercise_type = forms.ChoiceField(
+        choices=WorkoutExercise.EXERCISE_TYPE_CHOICES, required=False, initial="strength",
+        label="Type d'exercice",
+    )
+    position = forms.IntegerField(required=False, widget=forms.HiddenInput())
+    series_data = forms.CharField(required=False, widget=forms.HiddenInput())
+
+    class Meta:
+        model = WorkoutExercise
+        fields = ["library_exercise", "name", "exercise_type", "sets", "repetitions", "duration_minutes", "load_kg", "notes", "position", "series_data"]
+        widgets = {"position": forms.HiddenInput()}
+        labels = {
+            "name": "Exercice", "exercise_type": "Type", "sets": "SÃ©ries", "repetitions": "RÃ©pÃ©titions",
+            "duration_minutes": "DurÃ©e (min)", "load_kg": "Charge (kg)", "notes": "Notes", "position": "Ordre",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["name"].required = False
+        self.fields["exercise_type"].required = False
+        if self.instance and self.instance.pk:
+            self.fields["series_data"].initial = json.dumps([
+                {
+                    "set_number": item.set_number,
+                    "repetitions": item.repetitions,
+                    "load_kg": str(item.load_kg) if item.load_kg is not None else "",
+                }
+                for item in self.instance.sets_detail.all()
+            ])
+
+    def clean_series_data(self):
+        value = self.cleaned_data.get("series_data", "")
+        if not value:
+            return "[]"
+        try:
+            series = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise forms.ValidationError("Le dÃ©tail des sÃ©ries est invalide.") from exc
+        if not isinstance(series, list) or any(not isinstance(item, dict) for item in series):
+            raise forms.ValidationError("Le dÃ©tail des sÃ©ries est invalide.")
+        return json.dumps(series)
+
+    def clean(self):
+        cleaned = super().clean()
+        library_exercise = cleaned.get("library_exercise")
+        name = cleaned.get("name")
+        if self.has_changed() and not library_exercise and not name:
+            self.add_error("name", "SÃ©lectionnez un exercice de la bibliothÃ¨que.")
+        if library_exercise:
+            cleaned["name"] = library_exercise.name
+            cleaned["exercise_type"] = library_exercise.exercise_type
+        return cleaned
+
+
+class ExerciseForm(forms.ModelForm):
+    class Meta:
+        model = Exercise
+        fields = ["name", "exercise_type", "muscle_group", "duration_hint_minutes", "description", "personal_notes"]
+        labels = {
+            "name": "Nom de l'exercice", "exercise_type": "Type d'exercice",
+            "muscle_group": "Groupe musculaire", "description": "Description",
+            "duration_hint_minutes": "DurÃ©e habituelle (min)",
+            "personal_notes": "Notes personnelles",
+        }
+
+
+WorkoutExerciseFormSet = inlineformset_factory(
+    WorkoutSession, WorkoutExercise, form=WorkoutExerciseForm,
+    extra=1, can_delete=True,
+)
+
+### planner\urls.py
+from django.urls import path
+from . import views
+
+app_name = "planner"
+
+urlpatterns = [
+    path("", views.dashboard, name="dashboard"),
+    path("tasks/", views.task_list, name="tasks"),
+    path("tasks/new/", views.task_create, name="task_create"),
+    path("tasks/<int:pk>/edit/", views.task_edit, name="task_edit"),
+    path("tasks/<int:pk>/delete/", views.task_delete, name="task_delete"),
+    path("tasks/<int:pk>/toggle/", views.task_toggle, name="task_toggle"),
+    path("tasks/<int:pk>/status/", views.task_status, name="task_status"),
+    path("week/", views.week, name="week"),
+    path("calendar/", views.calendar_view, name="calendar"),
+    path("calendar/tasks/add/", views.calendar_add_task, name="calendar_add_task"),
+    path("week/<int:pk>/move/", views.week_move_task, name="week_move_task"),
+    path("week/<str:day>/add/", views.week_add_task, name="week_add_task"),
+    path("goals/", views.goals, name="goals"),
+    path("goals/new/", views.goal_create, name="goal_create"),
+    path("goals/<int:pk>/edit/", views.goal_edit, name="goal_edit"),
+    path("goals/<int:pk>/delete/", views.goal_delete, name="goal_delete"),
+    path("goals/<int:pk>/milestones/add/", views.milestone_add, name="milestone_add"),
+    path("milestones/<int:pk>/toggle/", views.milestone_toggle, name="milestone_toggle"),
+    path("habits/", views.habits, name="habits"),
+    path("habits/new/", views.habit_create, name="habit_create"),
+    path("habits/<int:pk>/edit/", views.habit_edit, name="habit_edit"),
+    path("habits/<int:pk>/delete/", views.habit_delete, name="habit_delete"),
+    path("habits/<int:pk>/complete/", views.habit_complete, name="habit_complete"),
+    path("journal/", views.journal, name="journal"),
+    path("journal/<str:day>/", views.journal, name="journal_date"),
+    path("settings/", views.settings_page, name="settings"),
+    path("export/", views.export_data, name="export"),
+    path("import/", views.import_data, name="import"),
+    path("sport/", views.sport, name="sport"),
+    path("sport/exercises/", views.exercise_library, name="exercise_library"),
+    path("sport/exercises/new/", views.exercise_create, name="exercise_create"),
+    path("sport/exercises/<int:pk>/edit/", views.exercise_edit, name="exercise_edit"),
+    path("sport/exercise-library/<int:pk>/delete/", views.exercise_library_delete, name="exercise_library_delete"),
+    path("sport/profile/", views.sport_profile, name="sport_profile"),
+    path("sport/weights/add/", views.weight_add, name="weight_add"),
+    path("sport/sessions/new/", views.session_create, name="session_create"),
+    path("sport/sessions/<int:pk>/edit/", views.session_edit, name="session_edit"),
+    path("sport/sessions/<int:pk>/delete/", views.session_delete, name="session_delete"),
+    path("sport/sessions/<int:pk>/exercises/add/", views.exercise_add, name="exercise_add"),
+    path("sport/exercises/<int:pk>/delete/", views.exercise_delete, name="exercise_delete"),
+    path("sport/sessions/<int:pk>/", views.session_detail, name="session_detail"),
+    path("sport/progress/", views.exercise_progress, name="exercise_progress"),
+    path("sport/sessions/<int:pk>/complete/", views.session_complete, name="session_complete"),
+    path("sport/weight/<int:pk>/edit/", views.weight_edit, name="weight_edit"),
+    path("sport/weight/<int:pk>/delete/", views.weight_delete, name="weight_delete"),
+]
+
+### templates\planner\form.html
+{% extends "planner/base.html" %}{% block title %}{{ title }} Â· MyDay{% endblock %}{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<section class="card form-card">
+  {% if is_task_form %}
+  <div class="form-help">
+    <h2>Comment remplir cette tÃ¢che ?</h2>
+    <p>Chaque aide sous un champ explique quoi Ã©crire et donne un exemple. Les champs Â« Date limite Â», Â« Objectif associÃ© Â» et Â« Notes complÃ©mentaires Â» sont facultatifs.</p>
+    <div class="task-example"><strong>Exemple visuel</strong><br>
+      <b>Titre :</b> RÃ©viser le module Mobile<br>
+      <b>Description :</b> RÃ©viser le chapitre 2 et faire les exercices<br>
+      <b>CatÃ©gorie :</b> Ã‰tudes Â· <b>Date :</b> 08/11/2026<br>
+      <b>PrioritÃ© :</b> Haute Â· <b>Statut :</b> Ã€ faire Â· <b>RÃ©pÃ©tition :</b> Aucune
+    </div>
+  </div>
+  {% endif %}
+  <form method="post">{% csrf_token %}{{ form.as_p }}<div class="form-actions"><a href="{% url back %}" class="button secondary">Annuler</a><button class="button">Enregistrer</button></div></form>
+</section>
+{% endblock %}
+
+### templates\planner\base.html
+{% load static %}
+<!doctype html>
+{% load planner_extras %}
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}MyDay{% endblock %}</title>
+  <script>
+    /* Applique le thÃ¨me avant l'affichage (Ã©vite le flash blanc).
+       Premier lancement : suit le rÃ©glage clair/sombre de l'ordinateur. */
+    (function () {
+      try {
+        var t = localStorage.getItem('myday-theme');
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+  </script>
+  <link rel="stylesheet" href="{% static 'planner/app.css' %}">
+  <link rel="stylesheet" href="{% static 'planner/theme.css' %}">
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="{% url 'planner:dashboard' %}"><span class="brand-mark">M</span><span>MyDay<small>Mon organisateur personnel</small></span></a>
+  <nav aria-label="Navigation principale">
+    <a href="{% url 'planner:dashboard' %}" {% if request.path == '/' %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+      <span>Tableau de bord</span></a>
+    <a href="{% url 'planner:tasks' %}" {% if '/tasks/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Mes tÃ¢ches</span></a>
+    <a href="{% url 'planner:week' %}" {% if '/week/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span>Planning hebdomadaire</span></a>
+    <a href="{% url 'planner:calendar' %}" {% if '/calendar/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+      <span>Calendrier</span></a>
+    <a href="{% url 'planner:habits' %}" {% if '/habits/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+      <span>Habitudes</span></a>
+    <a href="{% url 'planner:journal' %}" {% if '/journal/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>Journal quotidien</span></a>
+    <a href="{% url 'planner:goals' %}" {% if '/goals/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+      <span>Mes objectifs</span></a>
+    <a href="{% url 'planner:sport' %}" {% if '/sport/' in request.path %}class="active" aria-current="page"{% endif %}>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/></svg>
+      <span>Suivi sportif</span></a>
+  </nav>
+  <a class="settings-link {% if '/settings/' in request.path %}active{% endif %}" href="{% url 'planner:settings' %}">
+    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+    <span>ParamÃ¨tres</span></a>
+</aside>
+<main class="main">
+  <header>
+    <div><p class="eyebrow">{{ ""|french_now }}</p><h1>{% block heading %}Bonjour, bienvenue dans MyDay{% endblock %}</h1></div>
+    <div class="header-actions">
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Basculer entre le mode clair et le mode sombre" title="Mode clair / sombre">
+        <svg class="ico moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="ico sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <a class="avatar" href="{% url 'planner:settings' %}" aria-label="ParamÃ¨tres">M</a>
+    </div>
+  </header>
+  {% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}
+  <img class="cat-sticker" src="{% static 'planner/images/motivation-cat.jpg' %}" alt="" aria-hidden="true">
+  {% block content %}{% endblock %}
+</main>
+{% block extra_scripts %}{% endblock %}
+<script src="{% static 'planner/app.js' %}"></script>
+<script>
+  /* Bouton clair / sombre : le choix est mÃ©morisÃ© dans le navigateur */
+  (function () {
+    var btn = document.getElementById('theme-toggle');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('myday-theme', next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>

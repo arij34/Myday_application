@@ -1,0 +1,46 @@
+{% extends "planner/base.html" %}{% load static planner_extras %}{% block title %}Tâches · MyDay{% endblock %}{% block heading %}Mes tâches{% endblock %}
+{% block content %}
+<style>
+.scroll-list{max-height:320px;overflow-y:auto;padding-right:6px}
+.table-wrap{max-height:480px;overflow:auto}
+.table-wrap thead th{position:sticky;top:0;z-index:1;background:var(--card)}
+</style>
+<div class="toolbar"><form class="search"><input name="q" value="{{ query }}" placeholder="Rechercher une tâche..."><button>Rechercher</button></form><a class="button" href="{% url 'planner:task_create' %}">+ Nouvelle tâche</a></div>
+<section class="tasks-cat-banner card"><div><span class="eyebrow">Mon petit rappel</span><h2>Chaque tâche accomplie est une petite victoire.</h2><p>Organise ta journée avec douceur et avance à ton rythme.</p></div><img src="{% static 'planner/images/motivation-cat.jpg' %}" alt="Sticker pastel d'un chat motivant"></section>
+<section class="task-overview-grid">
+  <article class="card task-overview today-overview">
+    <div class="section-title"><h2>Aujourd'hui</h2><span class="task-count">{{ today_tasks|length }}</span></div>
+    <div class="scroll-list">
+    {% for task in today_tasks %}
+    <div class="overview-task"><div class="overview-task-copy"><b>{{ task.title }}</b><small>{{ task.category|category_label|default:"Sans catégorie" }} · <span class="badge {{ task.priority }}">{{ task.get_priority_display }}</span></small></div><form method="post" action="{% url 'planner:task_status' task.pk %}" class="status-form">{% csrf_token %}<select name="status" aria-label="Statut de {{ task.title }}" onchange="this.form.submit()">{% for value,label in status_choices %}<option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form></div>
+    {% empty %}<p class="empty">Aucune tâche prévue aujourd'hui. Vous avancez à votre rythme.</p>
+    {% endfor %}
+    </div>
+  </article>
+  <article class="card task-overview upcoming-overview">
+    <div class="section-title"><h2>À venir</h2><span class="task-count">{{ upcoming_tasks|length }}</span></div>
+    <div class="scroll-list">
+    {% for task in upcoming_tasks %}
+    <div class="overview-task"><div class="overview-task-copy"><b>{{ task.title }}</b><small>{{ task.planned_date|date:"d/m/Y" }} · {{ task.category|category_label|default:"Sans catégorie" }}</small></div><form method="post" action="{% url 'planner:task_status' task.pk %}" class="status-form">{% csrf_token %}<select name="status" aria-label="Statut de {{ task.title }}" onchange="this.form.submit()">{% for value,label in status_choices %}<option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form></div>
+    {% empty %}<p class="empty">Aucune tâche à venir.</p>
+    {% endfor %}
+    </div>
+  </article>
+  <article class="card task-overview overdue-overview">
+    <div class="section-title"><h2>En retard</h2><span class="task-count">{{ overdue_tasks|length }}</span></div>
+    <div class="scroll-list">
+    {% for task in overdue_tasks %}
+    <div class="overview-task"><div class="overview-task-copy"><b>{{ task.title }}</b><small>Prévue le {{ task.planned_date|date:"d/m/Y" }} · {{ task.category|category_label|default:"Sans catégorie" }}</small></div><form method="post" action="{% url 'planner:task_status' task.pk %}" class="status-form">{% csrf_token %}<select name="status" aria-label="Statut de {{ task.title }}" onchange="this.form.submit()">{% for value,label in status_choices %}<option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form><a href="{% url 'planner:task_edit' task.pk %}" class="task-edit">Modifier</a></div>
+    {% empty %}<p class="empty">Aucune tâche en retard. Bravo, votre liste est à jour.</p>
+    {% endfor %}
+    </div>
+  </article>
+</section>
+<form class="filters card" method="get">
+  <label>Catégorie<select name="category"><option value="">Toutes les catégories</option>{% for item in categories %}<option value="{{ item.pk }}" {% if category == item.pk|stringformat:"s" %}selected{% endif %}>{{ item|category_label }}</option>{% endfor %}</select></label>
+  <label>Priorité<select name="priority"><option value="">Toutes les priorités</option><option value="high" {% if priority == "high" %}selected{% endif %}>Haute</option><option value="normal" {% if priority == "normal" %}selected{% endif %}>Moyenne</option><option value="low" {% if priority == "low" %}selected{% endif %}>Basse</option></select></label>
+  <label>Statut<select name="status"><option value="">Tous les statuts</option><option value="todo" {% if status == "todo" %}selected{% endif %}>À faire</option><option value="doing" {% if status == "doing" %}selected{% endif %}>En cours</option><option value="done" {% if status == "done" %}selected{% endif %}>Terminées</option></select></label>
+  <button class="button secondary">Filtrer</button><a href="{% url 'planner:tasks' %}" class="clear-filter">Réinitialiser</a>
+</form>
+<div class="section-title tasks-all-heading"><h2>Toutes mes tâches</h2><span class="muted">{{ tasks|length }} tâche{{ tasks|length|pluralize }}</span></div>
+<div class="card table-wrap"><table><thead><tr><th>Tâche</th><th>Catégorie</th><th>Priorité</th><th>Statut</th><th>Date</th><th></th></tr></thead><tbody>{% for task in tasks %}<tr><td><form class="inline" method="post" action="{% url 'planner:task_toggle' task.pk %}">{% csrf_token %}<button class="check {% if task.status == 'done' %}checked{% endif %}" aria-label="Marquer {{ task.title }}">✓</button><b class="{% if task.status == 'done' %}task-completed{% endif %}">{{ task.title }}</b></form></td><td>{{ task.category|category_label|default:"—" }}</td><td><span class="badge {{ task.priority }}">{{ task.get_priority_display }}</span></td><td>{{ task.get_status_display }}</td><td>{{ task.planned_date|date:"d/m/Y"|default:"—" }}</td><td><a href="{% url 'planner:task_edit' task.pk %}">Modifier</a> <form class="inline" method="post" action="{% url 'planner:task_delete' task.pk %}">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cette tâche ?">Supprimer</button></form></td></tr>{% empty %}<tr><td colspan="6" class="empty"><img class="empty-illustration" src="{% static 'planner/illustrations/organisation.svg' %}" alt="">Aucune tâche trouvée.</td></tr>{% endfor %}</tbody></table></div>{% endblock %}

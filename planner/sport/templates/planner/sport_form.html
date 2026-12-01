@@ -1,0 +1,165 @@
+{% extends "planner/base.html" %}
+{% block title %}{{ title }} · MyDay{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<form method="post" class="sport-editor">
+  {% csrf_token %}
+  <section class="card editor-section">
+    <div class="section-title"><div><p class="eyebrow">Organisation</p><h2>Informations générales</h2></div><span class="chip">Séance personnalisée</span></div>
+    <div class="form-grid session-fields">{{ form.as_p }}</div>
+  </section>
+  {% if formset %}
+  <section class="card editor-section">
+    <div class="section-title"><div><p class="eyebrow">Bibliothèque</p><h2>Sélectionner les exercices</h2><p class="muted">Recherche et coche un ou plusieurs exercices enregistrés. Les performances resteront propres à cette séance.</p></div><a class="button secondary" href="{% url 'planner:exercise_create' %}?next={% url 'planner:session_create' %}">+ Créer exercice</a></div>
+    <div class="library-picker">
+      <div class="library-search-row"><input id="library-search" type="search" placeholder="Rechercher par nom" aria-label="Rechercher un exercice"><select id="library-type"><option value="">Tous les types</option>{% for value,label in library_type_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select><input id="library-muscle" type="search" placeholder="Groupe musculaire" aria-label="Filtrer par groupe musculaire"></div>
+      <div id="library-options" class="library-options">
+        {% for exercise in library_exercises %}<label class="library-option" data-search="{{ exercise.name|lower }}" data-type="{{ exercise.exercise_type }}" data-muscle="{{ exercise.muscle_group }}"><input type="checkbox" value="{{ exercise.pk }}" data-name="{{ exercise.name|escape }}" data-type-label="{{ exercise.get_exercise_type_display|escape }}"><span><b>{{ exercise.name }}</b><small>{{ exercise.get_exercise_type_display }} · {{ exercise.muscle_group }}</small></span></label>{% empty %}<p class="empty library-empty">Aucun exercice enregistré. Crée ton premier exercice pour pouvoir l’ajouter à cette séance.</p>{% endfor %}
+      </div>
+      <div id="selected-exercises" class="selected-exercises" aria-live="polite"></div>
+    </div>
+    <div class="section-title exercise-list-heading"><div><p class="eyebrow">Performances</p><h2>Exercices de la séance</h2></div></div>
+    {{ formset.management_form }}
+    <div id="exercise-forms">
+      {% for exercise_form in formset %}
+      <article class="exercise-editor{% if not exercise_form.instance.pk and not exercise_form.errors %} empty-exercise{% endif %}" data-exercise-form>
+        <div class="exercise-number">{{ forloop.counter }}</div>
+        <div class="exercise-fields"><strong class="exercise-title" style="display:block;margin-bottom:.5rem">{{ exercise_form.instance.name }}</strong>{{ exercise_form.as_p }}<div class="series-panel"><button type="button" class="series-toggle">＋ Détailler les séries</button><div class="series-rows"></div></div></div>
+        <div class="exercise-controls"><button type="button" class="link move-up" title="Monter">↑</button><button type="button" class="link move-down" title="Descendre">↓</button><button type="button" class="link danger remove-exercise" title="Supprimer">🗑 Supprimer</button></div>
+      </article>
+      {% endfor %}
+    </div>
+    <template id="exercise-empty-form"><article class="exercise-editor" data-exercise-form><div class="exercise-number"></div><div class="exercise-fields"><strong class="exercise-title" style="display:block;margin-bottom:.5rem"></strong>{{ formset.empty_form.as_p }}<div class="series-panel"><button type="button" class="series-toggle">＋ Détailler les séries</button><div class="series-rows"></div></div></div><div class="exercise-controls"><button type="button" class="link move-up">↑</button><button type="button" class="link move-down">↓</button><button type="button" class="link danger remove-exercise" title="Supprimer">🗑 Supprimer</button></div></article></template>
+  </section>
+  {% endif %}
+  <div class="form-actions"><a href="{% url 'planner:sport' %}" class="button secondary">Annuler</a><button class="button">Enregistrer la séance</button></div>
+</form>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+(() => {
+  const container = document.getElementById("exercise-forms");
+  const libraryOptions = document.getElementById("library-options");
+  const selectedExercises = document.getElementById("selected-exercises");
+  const libraryType = document.getElementById("library-type");
+  const libraryMuscle = document.getElementById("library-muscle");
+  if (!container || !libraryOptions) return;
+  const total = document.getElementById("id_exercises-TOTAL_FORMS");
+  const template = document.getElementById("exercise-empty-form").innerHTML;
+  const activeItems = () => container.querySelectorAll("[data-exercise-form]:not(.empty-exercise):not([hidden])");
+  const renumber = () => activeItems().forEach((item, index) => item.querySelector(".exercise-number").textContent = index + 1);
+  const selectedIds = () => [...activeItems()].map((item) => item.querySelector("select[name$='-library_exercise']")?.value).filter(Boolean);
+  const updateSelection = () => {
+    const ids = selectedIds();
+    libraryOptions.querySelectorAll("input[type='checkbox']").forEach((checkbox) => checkbox.checked = ids.includes(checkbox.value));
+    selectedExercises.innerHTML = ids.length
+      ? `<span class="selected-label">Sélectionnés :</span> ${ids.map((id) => {
+        const checkbox = libraryOptions.querySelector(`input[value="${id}"]`);
+        return checkbox ? `<span class="chip">${checkbox.dataset.name}</span>` : "";
+      }).join("")}`
+      : '<span class="muted">Aucun exercice sélectionné.</span>';
+  };
+  const removeByLibraryId = (id) => {
+    const item = [...activeItems()].find((candidate) => candidate.querySelector("select[name$='-library_exercise']")?.value === id);
+    if (item) item.querySelector(".remove-exercise").click();
+  };
+  const effectiveType = (item) => {
+    const library = item.querySelector("select[name$='-library_exercise']");
+    if (library && library.value) {
+      const checkbox = libraryOptions.querySelector(`input[value="${library.value}"]`);
+      const label = checkbox && checkbox.closest(".library-option");
+      if (label && label.dataset.type) return label.dataset.type;
+    }
+    const type = item.querySelector("[name$='-exercise_type']");
+    return type && type.value ? type.value : "strength";
+  };
+  const updateFields = (item) => {
+    item.querySelectorAll("input[name$='-DELETE']").forEach((box) => box.closest("p").hidden = true);
+    const strength = effectiveType(item) === "strength";
+    item.querySelectorAll("input[name$='-sets'], input[name$='-repetitions'], input[name$='-load_kg'], textarea[name$='-notes']").forEach((field) => field.closest("p").hidden = !strength);
+    item.querySelectorAll("input[name$='-duration_minutes']").forEach((input) => input.closest("p").hidden = strength);
+    item.querySelector(".series-panel").hidden = !strength;
+    item.querySelectorAll("select[name$='-library_exercise'], input[name$='-DELETE']").forEach((field) => { const row = field.closest("p"); if (row) row.hidden = true; });
+  };
+  const seriesMarkup = (series) => `<div class="series-row"><span class="series-number">${series.set_number}</span><input type="number" min="0" placeholder="Répétitions" value="${series.repetitions || ""}"><input type="number" min="0" step="0.01" placeholder="Charge (kg)" value="${series.load_kg || ""}"><button type="button" class="link danger remove-series" title="Supprimer">×</button></div>`;
+  const syncSeries = (item) => {
+    const hidden = item.querySelector("input[name$='-series_data']");
+    if (!hidden) return;
+    const values = [...item.querySelectorAll(".series-row")].map((row, index) => ({
+      set_number: index + 1,
+      repetitions: row.querySelector("input:first-of-type").value,
+      load_kg: row.querySelector("input:nth-of-type(2)").value,
+    }));
+    hidden.value = JSON.stringify(values);
+    item.querySelectorAll(".series-number").forEach((number, index) => number.textContent = index + 1);
+  };
+  const renderSeries = (item) => {
+    const hidden = item.querySelector("input[name$='-series_data']");
+    const rows = item.querySelector(".series-rows");
+    let values = [];
+    try { values = JSON.parse(hidden.value || "[]"); } catch (error) { values = []; }
+    rows.innerHTML = values.map(seriesMarkup).join("");
+    item.querySelectorAll(".remove-series").forEach((button) => button.addEventListener("click", () => { button.closest(".series-row").remove(); syncSeries(item); }));
+    item.querySelectorAll(".series-row input").forEach((input) => input.addEventListener("input", () => syncSeries(item)));
+  };
+  const syncPositions = () => activeItems().forEach((item, index) => {
+    const position = item.querySelector("input[name$='-position']");
+    if (position) position.value = index;
+  });
+  const bind = (item) => {
+      item.querySelector(".remove-exercise").addEventListener("click", () => {
+      const deleted = item.querySelector("input[name$='-DELETE']");
+      if (deleted) deleted.checked = true;
+      item.hidden = true;
+      item.style.display = "none";
+      renumber(); syncPositions(); updateSelection();
+    });
+    item.querySelector(".move-up").addEventListener("click", () => {
+      if (item.previousElementSibling) item.parentNode.insertBefore(item, item.previousElementSibling);
+      renumber(); syncPositions();
+    });
+    item.querySelector(".move-down").addEventListener("click", () => {
+      if (item.nextElementSibling) item.parentNode.insertBefore(item.nextElementSibling, item);
+      renumber(); syncPositions();
+    });
+    updateFields(item);
+    const toggle = item.querySelector(".series-toggle");
+    toggle.addEventListener("click", () => {
+      const hidden = item.querySelector("input[name$='-series_data']");
+      let values = [];
+      try { values = JSON.parse(hidden.value || "[]"); } catch (error) { values = []; }
+      values.push({set_number: values.length + 1, repetitions: "", load_kg: ""});
+      hidden.value = JSON.stringify(values);
+      renderSeries(item);
+    });
+    renderSeries(item);
+  };
+  container.querySelectorAll("[data-exercise-form]").forEach(bind);
+  const addExercise = (option) => {
+    if (selectedIds().includes(option.value)) return;
+    const index = Number(total.value);
+    container.insertAdjacentHTML("beforeend", template.replaceAll("__prefix__", index));
+    total.value = index + 1;
+    const item = container.lastElementChild;
+    item.querySelector("select[name$='-library_exercise']").value = option.value;
+    item.querySelector(".exercise-title").textContent = option.dataset.name;
+    bind(item);
+    renumber(); syncPositions(); updateSelection();
+  };
+  libraryOptions.querySelectorAll("input[type='checkbox']").forEach((checkbox) => checkbox.addEventListener("change", () => {
+    if (checkbox.checked) addExercise(checkbox);
+    else removeByLibraryId(checkbox.value);
+  }));
+  const search = document.getElementById("library-search");
+  const filterLibrary = () => {
+    const value = search.value.toLowerCase();
+    const muscle = libraryMuscle.value.trim().toLowerCase();
+    libraryOptions.querySelectorAll(".library-option").forEach((option) => option.hidden = Boolean(value && !option.dataset.search.includes(value) || libraryType.value && option.dataset.type !== libraryType.value || muscle && !option.dataset.muscle.toLowerCase().includes(muscle)));
+  };
+  search.addEventListener("input", filterLibrary);
+  libraryType.addEventListener("change", filterLibrary);
+  libraryMuscle.addEventListener("input", filterLibrary);
+  renumber(); syncPositions(); updateSelection();
+})();
+</script>
+{% endblock %}

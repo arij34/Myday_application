@@ -1,0 +1,102 @@
+{% extends "planner/base.html" %}
+{% block title %}{{ session.title|default:session.get_session_type_display }} · MyDay{% endblock %}
+{% block heading %}{{ session.title|default:session.get_session_type_display }}{% endblock %}
+{% block content %}
+<style>
+.detail-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.detail-actions form{display:flex;gap:6px;align-items:center}
+.detail-actions input[type=date]{width:auto;padding:8px}
+.detail-summary{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.session-detail{max-height:640px;overflow-y:auto}
+.drag-handle{cursor:grab;color:var(--muted);user-select:none;padding:4px 6px;font-size:18px;line-height:1;letter-spacing:-3px}
+.drag-handle:active{cursor:grabbing}
+.detail-exercise.dragging{opacity:.45;background:var(--cream);border-radius:10px}
+.order-status{display:block;min-height:18px;margin:-6px 0 8px;color:var(--muted);font-size:12px}
+</style>
+<div class="section-title">
+  <p class="sport-lead">{{ session.session_date|date:"d/m/Y" }} · {{ session.get_session_type_display }} · {{ session.get_status_display }}</p>
+  <div class="detail-actions">
+    <a class="button secondary" href="{% url 'planner:sport' %}">← Retour</a>
+    {% if session.status != "completed" %}<form method="post" action="{% url 'planner:session_complete' session.pk %}">{% csrf_token %}<button class="button secondary">Terminer</button></form>{% endif %}
+    <form method="post" action="{% url 'planner:session_duplicate' session.pk %}">{% csrf_token %}<input type="date" name="session_date" value="{% now 'Y-m-d' %}" required aria-label="Date de la nouvelle séance"><button class="button secondary">Dupliquer</button></form>
+    <a class="button" href="{% url 'planner:session_edit' session.pk %}">Modifier la séance</a>
+  </div>
+</div>
+<div class="detail-summary">
+  <span class="chip">{{ session.exercises.count }} exercice{{ session.exercises.count|pluralize }}</span>
+  {% if session.duration_minutes %}<span class="chip">{{ session.duration_minutes }} min</span>{% endif %}
+  {% if session.notes %}<span class="chip">{{ session.notes|truncatechars:80 }}</span>{% endif %}
+</div>
+<section class="card session-detail"><h2>Exercices de la séance</h2>
+<span class="order-status" id="order-status" aria-live="polite">Glisse la poignée ⋮⋮ pour changer l'ordre des exercices.</span>
+<div id="exercise-list" data-url="{% url 'planner:session_reorder' session.pk %}" data-csrf="{{ csrf_token }}">
+{% for exercise in session.exercises.all %}<article class="detail-exercise" data-id="{{ exercise.pk }}"><span class="drag-handle" title="Glisser pour réordonner" aria-label="Glisser pour réordonner {{ exercise.name }}">⋮⋮</span><span class="exercise-number">{{ forloop.counter }}</span><div><h3>{{ exercise.name }} <span class="chip">{{ exercise.get_exercise_type_display }}</span></h3><p>{% if exercise.sets %}{{ exercise.sets }} séries{% endif %}{% if exercise.repetitions %} · {{ exercise.repetitions }} répétitions{% endif %}{% if exercise.duration_minutes %} · {{ exercise.duration_minutes }} min{% endif %}{% if exercise.load_kg %} · {{ exercise.load_kg }} kg{% endif %}</p>{% if exercise.sets_detail.exists %}<div class="set-list"><b>Détail des séries</b>{% for set in exercise.sets_detail.all %}<span>Série {{ set.set_number }} · {{ set.repetitions|default:"—" }} répétitions · {% if set.load_kg %}{{ set.load_kg }} kg{% else %}charge —{% endif %}</span>{% endfor %}</div>{% endif %}{% if exercise.notes %}<small>{{ exercise.notes }}</small>{% endif %}</div><form method="post" action="{% url 'planner:exercise_delete' exercise.pk %}" class="inline">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cet exercice ?">🗑 Supprimer</button></form></article>{% empty %}<p class="empty">Aucun exercice enregistré.</p>{% endfor %}
+</div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var list = document.getElementById("exercise-list");
+  var status = document.getElementById("order-status");
+  if (!list) return;
+  var dragged = null;
+
+  function items() { return Array.prototype.slice.call(list.querySelectorAll(".detail-exercise")); }
+  function renumber() {
+    items().forEach(function (item, index) { item.querySelector(".exercise-number").textContent = index + 1; });
+  }
+  function insertionPoint(y) {
+    var others = items().filter(function (item) { return item !== dragged; });
+    for (var i = 0; i < others.length; i++) {
+      var box = others[i].getBoundingClientRect();
+      if (y < box.top + box.height / 2) return others[i];
+    }
+    return null;
+  }
+  function save() {
+    var order = items().map(function (item) { return Number(item.dataset.id); });
+    status.textContent = "Enregistrement…";
+    fetch(list.dataset.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": list.dataset.csrf },
+      body: JSON.stringify({ order: order })
+    }).then(function (response) {
+      status.textContent = response.ok ? "Ordre enregistré ✓" : "Impossible d'enregistrer l'ordre. Recharge la page.";
+    }).catch(function () {
+      status.textContent = "Impossible d'enregistrer l'ordre. Vérifie que le serveur tourne.";
+    });
+  }
+
+  list.addEventListener("mousedown", function (event) {
+    var handle = event.target.closest(".drag-handle");
+    if (handle) handle.closest(".detail-exercise").draggable = true;
+  });
+  list.addEventListener("dragstart", function (event) {
+    var item = event.target.closest(".detail-exercise");
+    if (!item || !item.draggable) { event.preventDefault(); return; }
+    dragged = item;
+    item.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", item.dataset.id);
+  });
+  list.addEventListener("dragover", function (event) {
+    if (!dragged) return;
+    event.preventDefault();
+    var before = insertionPoint(event.clientY);
+    if (before) list.insertBefore(dragged, before); else list.appendChild(dragged);
+    renumber();
+  });
+  list.addEventListener("drop", function (event) { if (dragged) event.preventDefault(); });
+  list.addEventListener("dragend", function () {
+    if (!dragged) return;
+    dragged.classList.remove("dragging");
+    dragged.draggable = false;
+    dragged = null;
+    renumber();
+    save();
+  });
+})();
+</script>
+{% endblock %}

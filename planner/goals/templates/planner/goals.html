@@ -1,0 +1,21 @@
+{% extends "planner/base.html" %}{% load static planner_extras %}{% block title %}Mes objectifs · MyDay{% endblock %}{% block heading %}Mes objectifs{% endblock %}
+{% block content %}
+<style>
+.goal-help{margin-bottom:22px;background:var(--cream);border-style:dashed}
+.goal-help h2{margin:0 0 8px;font-size:16px}
+.goal-help ol{margin:0;padding-left:20px;color:var(--muted);line-height:1.7}
+.goal-steps-count{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:6px}
+.milestones{max-height:200px;overflow-y:auto}
+</style>
+<div class="section-title"><p>Transforme tes intentions en progrès mesurables.</p><a class="button" href="{% url 'planner:goal_create' %}">+ Ajouter un objectif</a></div>
+<section class="goal-motivation card"><img src="{% static 'planner/images/motivation-girl.jpg' %}" alt="Illustration pastel de motivation"><div><h2>Ton progrès mérite d'être célébré.</h2><p>Les grandes réussites commencent par des actions simples et régulières.</p></div></section>
+<section class="card goal-help">
+  <h2>Comment ça marche ?</h2>
+  <ol>
+    <li>Crée un objectif avec un titre et une date cible.</li>
+    <li>Découpe-le en petites étapes avec le champ « Ajouter une étape ».</li>
+    <li>Coche les étapes terminées : la barre de progression se met à jour toute seule.</li>
+  </ol>
+</section>
+<h2 class="goal-section-title">En cours</h2><div class="goal-grid">{% for goal in active_goals %}<article class="card goal"><div class="section-title"><span class="badge">{{ goal.get_category_display }}</span><span>{{ goal.progress }} %</span></div><h2>{{ goal.title }}</h2><p>{{ goal.description|default:"Aucune description." }}</p><div class="progress"><i style="width:{{ goal.progress }}%"></i></div><div class="goal-steps-count"><span>{% if goal.milestones_total %}{{ goal.milestones_done }}/{{ goal.milestones_total }} étape{{ goal.milestones_total|pluralize }}{% else %}Aucune étape : progression manuelle{% endif %}</span><span>{% if goal.target_date %}Objectif au {{ goal.target_date|date:"d/m/Y" }}{% endif %}</span></div><div class="milestones">{% for milestone in goal.milestones.all %}<form method="post" action="{% url 'planner:milestone_toggle' milestone.pk %}">{% csrf_token %}<button class="milestone-check {% if milestone.completed %}checked{% endif %}" aria-label="Valider l'étape {{ milestone.title }}">✓</button><span class="{% if milestone.completed %}task-completed{% endif %}">{{ milestone.title }}</span></form>{% endfor %}<form method="post" action="{% url 'planner:milestone_add' goal.pk %}" class="add-milestone">{% csrf_token %}<input name="title" placeholder="Ajouter une étape" required><button aria-label="Ajouter l'étape">+</button></form></div><div class="goal-actions"><a href="{% url 'planner:goal_edit' goal.pk %}">Modifier</a><form method="post" action="{% url 'planner:goal_delete' goal.pk %}" class="inline">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cet objectif ?">Supprimer</button></form></div></article>{% empty %}<div class="card empty">Aucun objectif en cours.</div>{% endfor %}</div>
+<h2 class="goal-section-title">Terminés</h2><div class="goal-grid">{% for goal in completed_goals %}<article class="card goal completed-goal"><h2>{{ goal.title }}</h2><span class="badge">{{ goal.get_category_display }}</span><div class="progress"><i style="width:100%"></i></div><small>Objectif terminé</small></article>{% empty %}<p class="empty">Aucun objectif terminé.</p>{% endfor %}</div>{% endblock %}

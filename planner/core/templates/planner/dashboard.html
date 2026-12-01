@@ -1,0 +1,110 @@
+{% extends "planner/base.html" %}{% load static %}{% load planner_extras %}
+{% block title %}Tableau de bord · MyDay{% endblock %}
+{% block heading %}Bonjour, prête pour une journée productive ?{% endblock %}
+{% block content %}
+<style>
+.dashboard-grid:not(.lower){grid-template-columns:minmax(0,1fr) minmax(360px,1fr)}
+.mini-cal{min-width:0}
+.mini-cal-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.mini-cal-nav h2{margin:0;flex:1;text-align:center;font-size:1.05rem}
+.mini-cal-nav a{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:rgba(160,130,200,.25);color:inherit;text-decoration:none}
+.mini-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.mini-cal-weekday{text-align:center;font-size:.72rem;font-weight:600;opacity:.7;padding-bottom:4px}
+.mini-cal-day{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-width:0;min-height:52px;padding:6px 2px;border:1px solid rgba(128,128,128,.2);border-radius:10px;color:inherit;text-decoration:none;font-size:.85rem}
+.mini-cal-day.outside{opacity:.4}
+.mini-cal-day.today{background:rgba(240,170,190,.3)}
+.mini-cal-day.selected{border-color:rgba(140,100,200,.9);box-shadow:0 0 0 1px rgba(140,100,200,.9)}
+.mini-cal-dots{display:flex;justify-content:center;gap:3px;margin-top:0}
+.mini-cal-dots i{display:block;width:6px;height:6px;border-radius:50%}
+.mini-cal-today-link{margin:12px 0 0;text-align:center;font-size:.85rem}
+.progress-chart-card{margin-bottom:22px}
+.progress-chart-wrap{position:relative;height:220px}
+.dash-reminder{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;border-left:5px solid var(--pink);background:#fff8f5}
+.dash-reminder p{margin:2px 0 0;color:var(--muted)}
+@media(max-width:700px){.dashboard-grid:not(.lower){grid-template-columns:1fr}.progress-chart-wrap{height:180px}}
+</style>
+<div class="dashboard-actions">
+  <p class="dashboard-date">{{ today|french_date:"numeric" }}</p>
+  <a class="button" href="{% url 'planner:task_create' %}">+ Ajouter une tâche</a>
+</div>
+{% if weight_reminder.state != "ok" %}
+<section class="card dash-reminder"><div><b>{% if weight_reminder.state == "none" %}Aucune mesure de poids enregistrée{% else %}C'est le moment de te peser{% endif %}</b><p>{% if weight_reminder.state == "none" %}Ajoute ta première mesure pour suivre ton poids et ton IMC.{% elif weight_reminder.days_left == 0 %}Ta pesée est prévue aujourd'hui.{% else %}Ta dernière mesure date du {{ weight_reminder.last_date|date:"d/m/Y" }}, il y a {{ weight_reminder.days_since }} jours.{% endif %}</p></div><a class="button" href="{% url 'planner:sport_profile' %}">Ajouter ma mesure</a></section>
+{% endif %}
+<section class="welcome-illustration card"><div><span class="eyebrow">Mon espace du jour</span><h2>Chaque journée est une nouvelle page à écrire.</h2><p>Avance à ton rythme, célèbre tes petits progrès et garde de la douceur dans ton organisation.</p></div><img src="{% static 'planner/images/dashboard.jpg' %}" alt="Illustration pastel d'organisation" class="planner-image"></section>
+<section class="card sport-summary"><div><span class="summary-icon sage">◈</span><div><h2>Activité sportive</h2><p>{{ sport_sessions_count }} séance{{ sport_sessions_count|pluralize }} terminée{{ sport_sessions_count|pluralize }} cette semaine</p>{% if next_sport_session %}<small>Prochaine séance : {{ next_sport_session.session_date|french_date:"numeric" }}</small>{% else %}<small>Aucune séance prévue prochainement.</small>{% endif %}</div></div><a class="button secondary" href="{% url 'planner:sport' %}">Voir le suivi</a></section>
+<section class="stats overview">
+  <div class="stat"><span>Total des tâches</span><strong>{{ total_tasks }}</strong><i>▤</i></div>
+  <div class="stat"><span>Terminées</span><strong>{{ completed_tasks }}</strong><i>✓</i></div>
+  <div class="stat"><span>Restantes</span><strong>{{ remaining_tasks }}</strong><i>○</i></div>
+  <div class="stat"><span>Progression</span><strong>{{ task_progress }}%</strong><i>↗</i></div>
+</section>
+<section class="card progress-chart-card">
+  <div class="section-title"><h2>Progression sur 7 jours</h2><span class="muted">% de tâches terminées</span></div>
+  <div class="progress-chart-wrap"><canvas id="progressChart" aria-label="Courbe de progression des tâches sur 7 jours" role="img"></canvas></div>
+</section>
+<div class="dashboard-grid">
+  <section class="card dashboard-tasks"><div class="section-title"><h2>{% if selected_day == today %}Tâches du jour{% else %}Tâches du {{ selected_day|french_date }}{% endif %}</h2><a href="{% url 'planner:tasks' %}">Tout voir</a></div>
+    {% for task in tasks %}<div class="task-row"><form method="post" action="{% url 'planner:task_toggle' task.pk %}">{% csrf_token %}<button class="check {% if task.status == 'done' %}checked{% endif %}" aria-label="Basculer {{ task.title }}">✓</button></form><div class="task-copy"><b class="{% if task.status == 'done' %}task-completed{% endif %}">{{ task.title }}</b><small>{{ task.category|default:"Sans catégorie" }}</small></div><span class="badge {{ task.priority }}">{{ task.get_priority_display }}</span><a class="task-edit" href="{% url 'planner:task_edit' task.pk %}" aria-label="Modifier {{ task.title }}">Modifier</a></div>{% empty %}<p class="empty">{% if selected_day == today %}Aucune tâche prévue aujourd'hui.{% else %}Aucune tâche pour cette journée.{% endif %}</p>{% endfor %}
+  </section>
+  <section class="card mini-cal">
+    <div class="mini-cal-nav">
+      <a aria-label="Mois précédent" href="{% url 'planner:dashboard' %}?year={{ previous_month.year }}&month={{ previous_month.month }}">←</a>
+      <h2>{{ month_date|french_date:"month" }}</h2>
+      <a aria-label="Mois suivant" href="{% url 'planner:dashboard' %}?year={{ next_month.year }}&month={{ next_month.month }}">→</a>
+    </div>
+    <div class="mini-cal-grid">
+      {% for name in ""|french_weekdays %}<span class="mini-cal-weekday">{{ name|slice:":3"|capfirst }}</span>{% endfor %}
+      {% for week in month_weeks %}{% for day in week %}<a class="mini-cal-day {% if day.month != month_date.month %}outside{% endif %} {% if day == today %}today{% endif %} {% if day == selected_day %}selected{% endif %}" href="{% url 'planner:dashboard' %}?year={{ day.year }}&month={{ day.month }}&day={{ day|date:'Y-m-d' }}"><strong>{{ day.day }}</strong>{% with day_tasks=month_tasks|dict_get:day %}{% if day_tasks %}<span class="mini-cal-dots" title="{{ day_tasks|length }} tâche(s)">{% for task in day_tasks|slice:":3" %}<i class="category-{{ task.category|category_tone }}"></i>{% endfor %}</span>{% endif %}{% endwith %}</a>{% endfor %}{% endfor %}
+    </div>
+    <p class="mini-cal-today-link"><a href="{% url 'planner:dashboard' %}">Revenir à aujourd'hui</a></p>
+  </section>
+</div>
+<div class="dashboard-grid lower">
+  <section class="card"><div class="section-title"><h2>Mes habitudes</h2><a href="{% url 'planner:habits' %}">Gérer</a></div>
+    {% for habit in habits %}<div class="habit-dashboard-row"><form method="post" action="{% url 'planner:habit_complete' habit.pk %}">{% csrf_token %}<button class="habit-check {% if habit.completed_today %}checked{% endif %}" aria-label="Valider {{ habit.name }}">✓</button></form><div><b>{{ habit.name }}</b><small>{{ habit.get_frequency_display }}</small></div><span class="habit-status">{% if habit.completed_today %}Faite{% else %}À faire{% endif %}</span></div>{% empty %}<p class="empty">Aucune habitude active.</p>{% endfor %}
+  </section>
+  <section class="card"><div class="section-title"><h2>Objectifs de la semaine</h2><a href="{% url 'planner:goals' %}">Tout voir</a></div>
+    {% for goal in weekly_goals %}<div class="progress-item"><div><b>{{ goal.title }}</b><span>{{ goal.progress }}%</span></div><div class="progress"><i style="width:{{ goal.progress }}%"></i></div></div>{% empty %}<p class="empty">Aucun objectif actif cette semaine.</p>{% endfor %}
+  </section>
+</div>
+<section class="card motivation"><span class="motivation-icon">✦</span><div><h2>Motivation du jour</h2><p>Chaque petit pas compte et te rapproche de tes objectifs.</p></div></section>
+
+{{ progress_chart|json_script:"progress-chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  var canvas = document.getElementById("progressChart");
+  if (!canvas || typeof Chart === "undefined") return;
+  var data = JSON.parse(document.getElementById("progress-chart-data").textContent);
+  var css = getComputedStyle(document.documentElement);
+  var muted = css.getPropertyValue("--muted").trim() || "#947e75";
+  var line = css.getPropertyValue("--line").trim() || "#eadbd4";
+  var sage = css.getPropertyValue("--sage").trim() || "#a8b7a0";
+  new Chart(canvas, {
+    type: "line",
+    data: {
+      labels: data.labels,
+      datasets: [{
+        label: "Tâches terminées (%)",
+        data: data.values,
+        borderColor: sage,
+        backgroundColor: "rgba(168,183,160,.25)",
+        fill: true,
+        tension: 0.35,
+        pointRadius: 4,
+        pointBackgroundColor: sage
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { min: 0, max: 100, ticks: { color: muted, callback: function (v) { return v + "%"; } }, grid: { color: line } },
+        x: { ticks: { color: muted }, grid: { display: false } }
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}

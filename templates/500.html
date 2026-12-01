@@ -1,0 +1,4 @@
+{% extends "planner/base.html" %}
+{% block title %}Erreur · MyDay{% endblock %}
+{% block heading %}Une erreur est survenue{% endblock %}
+{% block content %}<section class="card empty"><h2>Nous ne pouvons pas afficher cette page pour le moment.</h2><p>Réessaie dans quelques instants ou retourne au tableau de bord.</p><a class="button" href="{% url 'planner:dashboard' %}">Retour au tableau de bord</a></section>{% endblock %}

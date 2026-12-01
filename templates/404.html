@@ -1,0 +1,4 @@
+{% extends "planner/base.html" %}
+{% block title %}Page introuvable · MyDay{% endblock %}
+{% block heading %}Cette page n'existe pas{% endblock %}
+{% block content %}<section class="card empty"><h2>Oups, cette page est introuvable.</h2><p>Le lien demandé n'est plus disponible ou l'adresse est incorrecte.</p><a class="button" href="{% url 'planner:dashboard' %}">Retour au tableau de bord</a></section>{% endblock %}

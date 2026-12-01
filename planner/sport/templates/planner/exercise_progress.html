@@ -1,0 +1,58 @@
+{% extends "planner/base.html" %}{% load static l10n %}
+{% block title %}Progression sportive · MyDay{% endblock %}{% block heading %}Progression sportive{% endblock %}
+{% block content %}
+<style>
+.progress-table{max-height:420px;overflow:auto}
+.progress-header,.progress-row{grid-template-columns:1.4fr 1fr .7fr 1fr .9fr .9fr 1.6fr;min-width:820px}
+.progress-header{position:sticky;top:0;z-index:1;background:var(--card)}
+</style>
+<section class="card progress-filter"><form method="get" class="filters"><label>Exercice<select name="exercise"><option value="">Tous les exercices</option>{% for name in exercise_names %}<option value="{{ name }}" {% if name == selected_name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label><label>Du<input type="date" name="start" value="{{ start }}"></label><label>Au<input type="date" name="end" value="{{ end }}"></label><button class="button">Filtrer</button></form></section>
+<section class="stats progress-stats"><div class="stat"><span>Charge maximale</span><strong>{% if max_load is not None %}{{ max_load }}<small>kg</small>{% else %}—{% endif %}</strong></div><div class="stat"><span>Répétitions maximales</span><strong>{{ max_repetitions|default:"—" }}</strong></div><div class="stat"><span>Dernière performance</span><strong>{% if last_entry %}{{ last_entry.session.session_date|date:"d/m" }}{% else %}—{% endif %}</strong></div></section>
+{% if entries %}
+  {% if selected_name %}
+  <section class="sport-layout"><section class="card"><h2>Évolution de la charge</h2><div class="chart-box" style="position:relative;height:260px"><canvas id="load-chart" role="img" aria-label="Graphique de l'évolution de la charge"></canvas></div></section><section class="card"><h2>Évolution des répétitions</h2><div class="chart-box" style="position:relative;height:260px"><canvas id="reps-chart" role="img" aria-label="Graphique de l'évolution des répétitions"></canvas></div></section></section>
+  {% else %}
+  <section class="card" style="margin-bottom:22px"><p class="empty">Choisis un exercice dans le filtre pour afficher ses courbes de charge et de répétitions.</p></section>
+  {% endif %}
+{% endif %}
+<section class="card"><h2>Historique réel{% if selected_name %} · {{ selected_name }}{% endif %}</h2>{% if entries %}<div class="progress-table"><div class="progress-header"><span>Exercice</span><span>Date</span><span>Séries</span><span>Répétitions</span><span>Charge</span><span>Durée</span><span>Notes</span></div>{% for entry in entries %}<div class="progress-row"><span><b>{{ entry.name }}</b></span><span>{{ entry.session.session_date|date:"d/m/Y" }}</span><span>{{ entry.sets|default:"—" }}</span><span>{{ entry.repetitions|default:"—" }}</span><span>{% if entry.load_kg %}{{ entry.load_kg }} kg{% else %}—{% endif %}</span><span>{% if entry.duration_minutes %}{{ entry.duration_minutes }} min{% else %}—{% endif %}</span><span>{{ entry.notes|default:"—"|truncatechars:45 }}</span></div>{% endfor %}</div>{% else %}<p class="empty">Aucune donnée enregistrée pour ces filtres.</p>{% endif %}</section>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if entries and selected_name %}
+<script src="{% static 'planner/vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'planner/charts.js' %}"></script>
+<script>
+(function () {
+  var labels = [{% for e in entries %}"{{ e.session.session_date|date:'d/m' }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  var titles = [{% for e in entries %}"{{ e.session.session_date|date:'d/m/Y' }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  var loads = [{% for e in entries %}{% if e.load_kg %}{{ e.load_kg|unlocalize }}{% else %}null{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}];
+  var reps = [{% for e in entries %}{% if e.repetitions %}{{ e.repetitions }}{% else %}null{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}];
+
+  function has(values) { return values.some(function (v) { return v !== null; }); }
+  function empty(id, text) {
+    document.getElementById(id).parentNode.innerHTML = '<p class="empty">' + text + '</p>';
+  }
+
+  if (has(loads)) {
+    MyDayCharts.create('load-chart', {
+      type: 'line', labels: labels, titles: titles, yTitle: 'Charge (kg)',
+      series: [{ label: 'Charge', data: loads, color: 'c1', fill: true, unit: 'kg' }]
+    });
+  } else {
+    empty('load-chart', 'Aucune charge enregistrée pour cet exercice.');
+  }
+
+  if (has(reps)) {
+    MyDayCharts.create('reps-chart', {
+      type: 'bar', labels: labels, titles: titles, yTitle: 'Répétitions',
+      beginAtZero: true, integerY: true,
+      series: [{ label: 'Répétitions', data: reps, color: 'c2' }]
+    });
+  } else {
+    empty('reps-chart', 'Aucune répétition enregistrée pour cet exercice.');
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

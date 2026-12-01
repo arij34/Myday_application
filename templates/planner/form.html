@@ -1,0 +1,18 @@
+{% extends "planner/base.html" %}{% block title %}{{ title }} · MyDay{% endblock %}{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<section class="card form-card">
+  {% if is_task_form %}
+  <div class="form-help">
+    <h2>Comment remplir cette tâche ?</h2>
+    <p>Chaque aide sous un champ explique quoi écrire et donne un exemple. Les champs « Date limite », « Objectif associé » et « Notes complémentaires » sont facultatifs.</p>
+    <div class="task-example"><strong>Exemple visuel</strong><br>
+      <b>Titre :</b> Réviser le module Mobile<br>
+      <b>Description :</b> Réviser le chapitre 2 et faire les exercices<br>
+      <b>Catégorie :</b> Études · <b>Date :</b> 08/11/2026<br>
+      <b>Priorité :</b> Haute · <b>Statut :</b> À faire · <b>Répétition :</b> Aucune
+    </div>
+  </div>
+  {% endif %}
+  <form method="post">{% csrf_token %}{{ form.as_p }}<div class="form-actions"><a href="{% url back %}" class="button secondary">Annuler</a><button class="button">Enregistrer</button></div></form>
+</section>
+{% endblock %}

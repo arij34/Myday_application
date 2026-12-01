@@ -1,0 +1,48 @@
+{% extends "planner/base.html" %}{% load planner_extras %}{% block title %}Planning · MyDay{% endblock %}{% block heading %}Planning hebdomadaire{% endblock %}
+{% block content %}
+{% now "Y-m-d" as today_str %}
+<style>
+.planner-grid{grid-template-columns:repeat(7,minmax(175px,1fr));align-items:start}
+.planner-grid .day{min-width:175px;min-height:0;padding:14px 12px}
+.day.is-today{border:2px solid var(--sage)}
+.day h3{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.day-count{background:var(--lavender);border-radius:20px;padding:1px 8px;font-size:11px;font-weight:bold}
+.day-tasks{max-height:260px;overflow-y:auto;padding-right:4px}
+.wk-task{padding:9px 0;border-bottom:1px solid var(--line)}
+.wk-task:last-child{border-bottom:0}
+.wk-task-top{display:flex;align-items:center;gap:8px}
+.wk-task-top form{display:flex;flex:none}
+.wk-task-top .check{width:22px;height:22px;font-size:12px;padding:0}
+.wk-task-title{flex:1;min-width:0;font-size:13px;font-weight:bold;overflow-wrap:anywhere}
+.wk-move{display:flex;align-items:center;gap:6px;margin:6px 0 0 30px}
+.wk-move label{font-size:10px;color:var(--muted);white-space:nowrap}
+.wk-move select{padding:3px 4px;font-size:11px}
+.wk-add{display:grid;gap:6px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.wk-add input{padding:8px;font-size:12px}
+.wk-add-row{display:flex;gap:6px}
+.wk-add-row select{flex:1;padding:6px;font-size:12px;min-width:0}
+.wk-add-row button{border:0;border-radius:8px;background:var(--pink);color:var(--ink);font-weight:bold;padding:0 12px;cursor:pointer}
+.wk-add-row button:hover{background:var(--beige)}
+.unplanned-list{max-height:300px;overflow-y:auto;padding-right:6px}
+</style>
+<div class="week-toolbar">
+  <a class="button secondary" href="{% url 'planner:week' %}?week={{ previous_week|date:'Y-m-d' }}">← Semaine précédente</a>
+  <form class="week-picker"><input type="date" name="week" value="{{ week_start|date:'Y-m-d' }}"><button class="button secondary">Choisir</button></form>
+  <a class="button secondary" href="{% url 'planner:week' %}?week={{ next_week|date:'Y-m-d' }}">Semaine suivante →</a>
+</div>
+<div class="week-grid planner-grid">{% for day,tasks in days %}<section class="day card {% if day|date:'Y-m-d' == today_str %}is-today{% endif %}"><h3><span>{{ day|french_date:"day"|capfirst }} <small>{{ day|french_date:"short" }}</small></span><span class="day-count">{{ tasks|length }}</span></h3>
+  <div class="day-tasks">
+  {% for task in tasks %}<div class="wk-task">
+    <div class="wk-task-top">
+      <form method="post" action="{% url 'planner:task_toggle' task.pk %}">{% csrf_token %}<button class="check {% if task.status == 'done' %}checked{% endif %}" aria-label="Marquer {{ task.title }}">✓</button></form>
+      <span class="wk-task-title {% if task.status == 'done' %}task-completed{% endif %}"><span class="dot {{ task.priority }}"></span>{{ task.title }}</span>
+    </div>
+    <form method="post" action="{% url 'planner:week_move_task' task.pk %}" class="wk-move">{% csrf_token %}<label for="move-{{ task.pk }}">Déplacer vers</label><select id="move-{{ task.pk }}" name="planned_date" onchange="this.form.submit()">{% for move_day,move_tasks in days %}<option value="{{ move_day|date:'Y-m-d' }}" {% if move_day == day %}selected{% endif %}>{{ move_day|french_date:"day"|capfirst }}</option>{% endfor %}<option value="">Non planifiée</option></select></form>
+  </div>{% empty %}<p class="empty">Aucune tâche</p>{% endfor %}
+  </div>
+  <form method="post" action="{% url 'planner:week_add_task' day|date:'Y-m-d' %}" class="wk-add">{% csrf_token %}<input name="title" placeholder="Nouvelle tâche pour ce jour..." required aria-label="Titre de la tâche du {{ day|french_date:'day' }}"><input type="hidden" name="status" value="todo"><div class="wk-add-row"><select name="priority" aria-label="Priorité"><option value="normal">Moyenne</option><option value="high">Haute</option><option value="low">Basse</option></select><button>Ajouter</button></div></form>
+</section>{% endfor %}</div>
+<div class="dashboard-grid lower"><section class="card"><div class="section-title"><h2>Objectifs de la semaine</h2><a href="{% url 'planner:goal_create' %}">+ Ajouter</a></div>{% for goal in goals %}<div class="progress-item"><div><b>{{ goal.title }}</b><span>{{ goal.progress }}%</span></div><div class="progress"><i style="width:{{ goal.progress }}%"></i></div></div>{% empty %}<p class="empty">Aucun objectif cette semaine.</p>{% endfor %}</section>
+<section class="card"><h2>Bilan hebdomadaire</h2><div class="week-summary"><strong>{{ weekly_total }}</strong><span>Tâches planifiées</span><strong>{{ weekly_completed }}</strong><span>Terminées</span><strong>{{ weekly_remaining }}</strong><span>Restantes</span><strong>{{ weekly_progress }}%</strong><span>Progression</span></div></section></div>
+<section class="card"><h2>Tâches non planifiées</h2><div class="unplanned-list">{% for task in unplanned %}<div class="unplanned-row"><span>{{ task.title }}</span><form method="post" action="{% url 'planner:week_move_task' task.pk %}">{% csrf_token %}<input type="date" name="planned_date" value="{{ week_start|date:'Y-m-d' }}"><button class="button small">Planifier</button></form></div>{% empty %}<p class="empty">Toutes les tâches sont planifiées.</p>{% endfor %}</div></section>
+{% endblock %}

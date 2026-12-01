@@ -1,0 +1,103 @@
+{% extends "planner/base.html" %}
+{% block title %}Bilan hebdomadaire · MyDay{% endblock %}
+{% block heading %}Bilan hebdomadaire{% endblock %}
+{% block content %}
+<style>
+.bilan-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.bilan-nav .week-label{text-align:center}
+.bilan-nav .week-label b{display:block;font-size:18px}
+.bilan-nav .week-label small{color:var(--muted)}
+.bilan-form{display:grid;gap:18px}
+.bilan-card h2{margin:0 0 14px;font-size:17px}
+.bilan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.bilan-field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.bilan-field:last-child{margin-bottom:0}
+.bilan-field label{font-size:14px;color:var(--muted)}
+.bilan-field textarea,.bilan-field input,.bilan-field select{width:100%;box-sizing:border-box}
+.bilan-field input[type=number]{max-width:120px}
+.bilan-field .errorlist{margin:0;padding:0;list-style:none;color:#b3524a;font-size:13px}
+.bilan-tip{color:var(--muted);font-size:14px;margin:0}
+.bilan-history{display:flex;flex-wrap:wrap;gap:8px}
+.bilan-history a{padding:6px 12px;border-radius:999px;background:var(--cream);font-size:13px;text-decoration:none}
+.bilan-history a.current{outline:2px solid var(--sage)}
+@media(max-width:700px){.bilan-grid{grid-template-columns:1fr}}
+</style>
+
+<div class="bilan-nav">
+  <a class="button secondary" href="{% url 'planner:bilan_week' previous_week.isoformat %}">← Semaine précédente</a>
+  <div class="week-label">
+    <b>Du {{ week_start|date:"d/m" }} au {{ week_end|date:"d/m/Y" }}</b>
+    <small>{% if is_current_week %}Semaine en cours{% else %}Semaine du {{ week_start|date:"d/m/Y" }}{% endif %}</small>
+  </div>
+  <a class="button secondary" href="{% url 'planner:bilan_week' next_week.isoformat %}">Semaine suivante →</a>
+</div>
+
+<form method="post" class="bilan-form">
+  {% csrf_token %}
+  {% if form.errors %}<div class="message error">Vérifie les champs du formulaire.</div>{% endif %}
+
+  <section class="card bilan-card">
+    <h2>1. Informations générales</h2>
+    <div class="bilan-grid">
+      <div class="bilan-field"><label for="{{ form.review_date.id_for_label }}">{{ form.review_date.label }}</label>{{ form.review_date }}{{ form.review_date.errors }}</div>
+      <div class="bilan-field"><label for="{{ form.mood.id_for_label }}">{{ form.mood.label }}</label>{{ form.mood }}{{ form.mood.errors }}</div>
+    </div>
+  </section>
+
+  <section class="card bilan-card">
+    <h2>2. Mes réussites</h2>
+    <div class="bilan-field"><label for="{{ form.achievements.id_for_label }}">{{ form.achievements.label }}</label>{{ form.achievements }}{{ form.achievements.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.proud_of.id_for_label }}">{{ form.proud_of.label }}</label>{{ form.proud_of }}{{ form.proud_of.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.habit_kept.id_for_label }}">{{ form.habit_kept.label }}</label>{{ form.habit_kept }}{{ form.habit_kept.errors }}</div>
+  </section>
+
+  <section class="card bilan-card">
+    <h2>3. Mes objectifs</h2>
+    <div class="bilan-field"><label for="{{ form.goals_achieved.id_for_label }}">{{ form.goals_achieved.label }}</label>{{ form.goals_achieved }}{{ form.goals_achieved.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.goals_missed.id_for_label }}">{{ form.goals_missed.label }}</label>{{ form.goals_missed }}{{ form.goals_missed.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.tasks_to_postpone.id_for_label }}">{{ form.tasks_to_postpone.label }}</label>{{ form.tasks_to_postpone }}{{ form.tasks_to_postpone.errors }}</div>
+  </section>
+
+  <section class="card bilan-card">
+    <h2>4. Mes difficultés</h2>
+    <div class="bilan-field"><label for="{{ form.obstacles.id_for_label }}">{{ form.obstacles.label }}</label>{{ form.obstacles }}{{ form.obstacles.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.time_wasted.id_for_label }}">{{ form.time_wasted.label }}</label>{{ form.time_wasted }}{{ form.time_wasted.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.to_improve.id_for_label }}">{{ form.to_improve.label }}</label>{{ form.to_improve }}{{ form.to_improve.errors }}</div>
+  </section>
+
+  <section class="card bilan-card">
+    <h2>5. Ma gratitude</h2>
+    <div class="bilan-field"><label for="{{ form.gratitude.id_for_label }}">{{ form.gratitude.label }}</label>{{ form.gratitude }}{{ form.gratitude.errors }}</div>
+  </section>
+
+  <section class="card bilan-card">
+    <h2>6. Mes leçons de la semaine</h2>
+    <div class="bilan-field"><label for="{{ form.lessons.id_for_label }}">{{ form.lessons.label }}</label>{{ form.lessons }}{{ form.lessons.errors }}</div>
+    <div class="bilan-field"><label for="{{ form.change_next_week.id_for_label }}">{{ form.change_next_week.label }}</label>{{ form.change_next_week }}{{ form.change_next_week.errors }}</div>
+  </section>
+
+  <section class="card bilan-card">
+    <h2>7. Mon évaluation</h2>
+    <div class="bilan-grid">
+      <div class="bilan-field"><label for="{{ form.rating.id_for_label }}">{{ form.rating.label }}</label>{{ form.rating }}{{ form.rating.errors }}</div>
+      <div class="bilan-field"><label for="{{ form.summary_word.id_for_label }}">{{ form.summary_word.label }}</label>{{ form.summary_word }}{{ form.summary_word.errors }}</div>
+    </div>
+  </section>
+
+  <p class="bilan-tip">Une seule page par semaine : quelques phrases ou des listes suffisent.</p>
+  <div><button class="button" type="submit">Enregistrer le bilan</button></div>
+</form>
+
+{% if bilans %}
+<section class="card bilan-card" style="margin-top:22px">
+  <h2>Mes derniers bilans</h2>
+  <div class="bilan-history">
+    {% for b in bilans %}
+    <a href="{% url 'planner:bilan_week' b.week_start.isoformat %}" class="{% if b.week_start == week_start %}current{% endif %}">
+      {{ b.week_start|date:"d/m" }}{% if b.rating is not None %} · {{ b.rating }}/10{% endif %}{% if b.summary_word %} · {{ b.summary_word }}{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

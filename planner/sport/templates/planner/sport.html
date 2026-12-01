@@ -1,0 +1,148 @@
+{% extends "planner/base.html" %}{% load static l10n planner_extras %}
+{% block title %}Suivi sportif · MyDay{% endblock %}{% block heading %}Suivi sportif{% endblock %}
+{% block content %}
+<style>
+.weight-reminder{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;border-left:5px solid var(--sage)}
+.weight-reminder p{margin:2px 0 0;color:var(--muted)}
+.weight-reminder.due{border-left-color:var(--pink);background:#fff8f5}
+.weight-reminder.none{border-left-color:var(--beige)}
+.weight-figures{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.weight-figures div{padding:12px;border-radius:10px;background:var(--cream)}
+.weight-figures span{display:block;color:var(--muted);font-size:12px}
+.weight-figures strong{display:block;margin-top:4px;color:var(--ink)}
+.weight-figures small{margin-top:2px;font-size:11px}
+.weight-history{max-height:240px;overflow-y:auto}
+.weight-history table th{position:sticky;top:0;background:var(--card)}
+.sport-chart-box{position:relative;height:240px}
+.session-filter{margin-bottom:12px}
+.session-filter label{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
+.session-filter select{max-width:260px}
+.session-history-list{max-height:480px;overflow-y:auto;padding-right:6px;scrollbar-width:thin}
+@media(max-width:700px){.weight-figures{grid-template-columns:repeat(2,1fr)}.weight-reminder{flex-direction:column;align-items:flex-start}.session-history-list{max-height:420px}}
+</style>
+<div class="section-title sport-heading"><div><p class="eyebrow">Mouvement & bien-être</p><p class="sport-lead">Construis une routine qui te ressemble, séance après séance.</p></div><div class="heading-actions"><a class="button secondary" href="{% url 'planner:exercise_create' %}">+ Créer exercice</a><a class="button" href="{% url 'planner:session_create' %}">+ Nouvelle séance</a></div></div>
+{% if weight_reminder.state == "none" %}
+<section class="card weight-reminder none"><div><b>Aucune mesure de poids enregistrée</b><p>Ajoute ta première mesure pour suivre ton poids et ton IMC.</p></div><a class="button" href="{% url 'planner:sport_profile' %}">Ajouter ma mesure</a></section>
+{% elif weight_reminder.state == "due" %}
+<section class="card weight-reminder due"><div><b>C'est le moment de te peser</b><p>{% if weight_reminder.days_left == 0 %}Ta pesée est prévue aujourd'hui (dernière mesure le {{ weight_reminder.last_date|date:"d/m/Y" }}).{% else %}Ta dernière mesure date du {{ weight_reminder.last_date|date:"d/m/Y" }}, il y a {{ weight_reminder.days_since }} jours.{% endif %}</p></div><a class="button" href="{% url 'planner:sport_profile' %}">Ajouter ma mesure</a></section>
+{% else %}
+<section class="card weight-reminder ok"><div><b>Pesée à jour</b><p>Prochaine mesure dans {{ weight_reminder.days_left }} jour{{ weight_reminder.days_left|pluralize }}, le {{ weight_reminder.next_date|date:"d/m/Y" }}.</p></div></section>
+{% endif %}
+<section class="sport-hero card"><div><span class="badge low">Ton espace sportif</span><h2>Chaque effort compte.</h2><p>Planifie tes entraînements, note tes performances et observe tes progrès réels.</p></div><img src="{% static 'planner/images/image2.png' %}" alt="Illustration pastel de sport et bien-être" class="sport-image"></section>
+<section class="stats sport-stats"><div class="stat"><span>Séances cette semaine</span><strong>{{ week_session_count }}</strong><i class="sage">◈</i></div><div class="stat"><span>Séances terminées</span><strong>{{ total_session_count }}</strong><i class="blue">✓</i></div><div class="stat"><span>Durée totale</span><strong>{{ total_duration }}<small>minutes</small></strong><i class="yellow">◷</i></div><div class="stat"><span>IMC actuel</span><strong>{{ bmi|default:"—" }}</strong><i class="rose">♡</i></div></section>
+<div class="sport-layout"><section class="card"><div class="section-title"><div><p class="eyebrow">Cette semaine</p><h2>Planning hebdomadaire</h2></div><a href="{% url 'planner:sport_profile' %}">Modifier le profil</a></div><div class="sport-week">{% for day,day_sessions,is_training_day in week_schedule %}<div class="sport-day {% if is_training_day %}training-day{% endif %}"><b>{{ day|french_date:"day"|slice:":3"|capfirst }}</b><small>{{ day|date:"d/m" }}</small>{% for session in day_sessions %}<span class="session-pill {{ session.status }}">{{ session.title|default:session.get_session_type_display }}</span>{% empty %}<span class="rest">{% if is_training_day %}Prévu{% else %}Repos{% endif %}</span>{% endfor %}</div>{% endfor %}</div></section>
+<section class="card physical-card"><div class="section-title"><div><p class="eyebrow">Repères</p><h2>Profil physique</h2></div><a href="{% url 'planner:sport_profile' %}">Modifier</a></div><div class="physical-values"><div><span>Poids actuel</span><strong>{{ profile.weight_kg|default:"—" }} kg</strong></div><div><span>Objectif</span><strong>{{ profile.target_weight_kg|default:"—" }} kg</strong></div><div><span>Interprétation IMC</span><strong>{{ bmi_label }}</strong></div></div></section></div>
+<section class="card sport-stats-card" style="margin-bottom:22px"><div class="section-title"><div><p class="eyebrow">Séances terminées</p><h2>Statistiques sportives</h2></div></div>
+  {% if sport_stats.total %}
+  <div class="weight-figures">
+    <div><span>Séances ce mois-ci</span><strong>{{ sport_stats.month_count }}</strong></div>
+    <div><span>Sur les 8 dernières semaines</span><strong>{{ sport_stats.eight_weeks_count }}</strong></div>
+    <div><span>Durée moyenne</span><strong>{% if sport_stats.average_duration %}{{ sport_stats.average_duration }} min{% else %}—{% endif %}</strong></div>
+    <div><span>Type le plus pratiqué</span><strong>{{ sport_stats.top_type|default:"—" }}</strong></div>
+  </div>
+  <div class="sport-layout" style="margin-bottom:0">
+    <div><h3 style="margin:0 0 10px;font-size:14px">Séances par semaine</h3><div class="sport-chart-box"><canvas id="sessions-chart" role="img" aria-label="Nombre de séances terminées par semaine"></canvas></div></div>
+    <div><h3 style="margin:0 0 10px;font-size:14px">Répartition par type</h3><div class="sport-chart-box"><canvas id="types-chart" role="img" aria-label="Répartition des séances par type"></canvas></div></div>
+  </div>
+  {% else %}
+  <p class="empty">Termine ta première séance pour voir tes statistiques.</p>
+  {% endif %}
+</section>
+<section class="card weight-tracker" style="margin-bottom:22px"><div class="section-title"><div><p class="eyebrow">Une mesure tous les 15 jours</p><h2>Suivi du poids et de l'IMC</h2></div><a href="{% url 'planner:sport_profile' %}">Ajouter une mesure</a></div>
+  <div class="weight-figures">
+    <div><span>Poids actuel</span><strong>{{ profile.weight_kg|default:"—" }}{% if profile.weight_kg %} kg{% endif %}</strong></div>
+    <div><span>IMC</span><strong>{{ bmi|default:"—" }}</strong><small>{{ bmi_label }}</small></div>
+    <div><span>Depuis la dernière mesure</span><strong>{% if weight_change is not None %}{% if weight_change > 0 %}+{% endif %}{{ weight_change }} kg{% else %}—{% endif %}</strong></div>
+    <div><span>Écart à l'objectif</span><strong>{% if to_target is not None %}{% if to_target > 0 %}+{% endif %}{{ to_target }} kg{% else %}—{% endif %}</strong></div>
+  </div>
+  {% if recent_measurements %}<div class="weight-history table-wrap"><table><thead><tr><th>Date</th><th>Poids</th><th>IMC</th><th></th></tr></thead><tbody>{% for m in recent_measurements %}<tr><td>{{ m.measured_at|date:"d/m/Y" }}</td><td>{{ m.weight_kg }} kg</td><td>{{ m.bmi|default:"—" }}</td><td><a href="{% url 'planner:weight_edit' m.pk %}">Modifier</a> <form class="inline" method="post" action="{% url 'planner:weight_delete' m.pk %}">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cette mesure ?">Supprimer</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Aucune mesure pour le moment.</p>{% endif %}
+</section>
+<div class="sport-layout"><section class="card"><div class="section-title"><h2>Évolution du poids et de l'IMC</h2><a href="{% url 'planner:sport_profile' %}">Ajouter une mesure</a></div>{% if measurements %}<div class="chart-box" style="position:relative;height:280px"><canvas id="weight-chart" role="img" aria-label="Graphique de l'évolution du poids et de l'IMC"></canvas></div>{% else %}<p class="empty">Ajoute une première mesure pour voir ton évolution.</p>{% endif %}</section>
+<section class="card"><div class="section-title"><h2>Progression sportive</h2><span class="summary-icon">↗</span></div><p class="muted">Analyse la charge et les répétitions de chaque exercice.</p>{% if recent_performances %}<div class="performance-preview">{% for performance in recent_performances %}<div><b>{{ performance.name }}</b><small>{{ performance.session.session_date|date:"d/m" }} · {% if performance.sets %}{{ performance.sets }} séries{% endif %}{% if performance.repetitions %} × {{ performance.repetitions }}{% endif %}{% if performance.load_kg %} · {{ performance.load_kg }} kg{% endif %}</small></div>{% endfor %}</div>{% else %}<p class="empty compact-empty">Aucune performance enregistrée pour le moment.</p>{% endif %}<a class="button secondary" href="{% url 'planner:exercise_progress' %}">Voir mes performances</a></section></div>
+<section class="card"><div class="section-title"><div><p class="eyebrow">Tes entraînements</p><h2>Historique des séances</h2></div><a href="{% url 'planner:session_create' %}">Ajouter</a></div>
+  <form method="get" class="session-filter">
+    <label>Type de séance
+      <select name="type" onchange="this.form.submit()">
+        <option value="">Tous les types</option>
+        {% for value, label in type_choices %}
+        <option value="{{ value }}"{% if value == selected_type %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </form>
+  <div class="session-history-list">
+    {% for session in sessions %}
+    <article class="session-card"><div class="session-main"><div class="session-title-row"><b>{{ session.title|default:session.get_session_type_display }}</b><span class="badge {{ session.status }}">{{ session.get_status_display }}</span></div><span>{{ session.session_date|french_date:"numeric" }} · {{ session.get_session_type_display }} · {% if session.duration_minutes %}{{ session.duration_minutes }} min{% else %}Durée non renseignée{% endif %}</span><small><span class="session-count">▦ {{ session.exercises.count }} exercice{{ session.exercises.count|pluralize:"s" }}</span>{% if session.notes %} · {{ session.notes|truncatechars:90 }}{% endif %}</small></div><div class="goal-actions"><a href="{% url 'planner:session_detail' session.pk %}">Voir les détails</a><a href="{% url 'planner:session_edit' session.pk %}">Modifier</a>{% if session.status != "completed" %}<form method="post" action="{% url 'planner:session_complete' session.pk %}" class="inline">{% csrf_token %}<button class="link">Terminer</button></form>{% endif %}<form method="post" action="{% url 'planner:session_duplicate' session.pk %}" class="inline">{% csrf_token %}<button class="link">Dupliquer</button></form><form method="post" action="{% url 'planner:session_delete' session.pk %}" class="inline">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cette séance ?">Supprimer</button></form></div></article>
+    {% empty %}
+    {% if selected_type %}<p class="empty">Aucune séance pour ce type.</p>{% else %}<p class="empty">Aucune séance enregistrée.</p>{% endif %}
+    {% endfor %}
+  </div>
+</section>
+{{ sport_stats.chart|json_script:"sport-chart-data" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'planner/vendor/chart.umd.min.js' %}"></script>
+{% if measurements %}
+<script src="{% static 'planner/charts.js' %}"></script>
+<script>
+(function () {
+  var labels = [{% for m in measurements %}"{{ m.measured_at|date:'d/m' }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  var titles = [{% for m in measurements %}"{{ m.measured_at|date:'d/m/Y' }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  var weights = [{% for m in measurements %}{{ m.weight_kg|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}];
+  var bmis = [{% for m in measurements %}{% if m.bmi %}{{ m.bmi|unlocalize }}{% else %}null{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}];
+
+  var series = [
+    { label: 'Poids', data: weights, color: 'c1', fill: true, unit: 'kg' },
+    { label: 'IMC', data: bmis, color: 'c2', axis: 'y2', dashed: true }
+  ];
+  {% if profile.target_weight_kg %}
+  series.push({
+    label: 'Objectif', color: 'ref', dashed: true, noPoints: true, unit: 'kg',
+    data: labels.map(function () { return {{ profile.target_weight_kg|unlocalize }}; })
+  });
+  {% endif %}
+
+  MyDayCharts.create('weight-chart', {
+    type: 'line', labels: labels, titles: titles, series: series,
+    yTitle: 'Poids (kg)', y2: { title: 'IMC' }
+  });
+})();
+</script>
+{% endif %}
+<script>
+(function () {
+  var dataEl = document.getElementById("sport-chart-data");
+  var sessionsCanvas = document.getElementById("sessions-chart");
+  var typesCanvas = document.getElementById("types-chart");
+  if (!dataEl || !sessionsCanvas || !typesCanvas || typeof Chart === "undefined") return;
+  var d = JSON.parse(dataEl.textContent);
+  var css = getComputedStyle(document.documentElement);
+  function v(name, fallback) { return css.getPropertyValue(name).trim() || fallback; }
+  var muted = v("--muted", "#947e75"), line = v("--line", "#eadbd4");
+  var palette = [v("--pink", "#ebc7c5"), v("--lavender", "#c9b9d8"), v("--sage", "#a8b7a0"), v("--beige", "#d9b8a7"), "#b4cde0", "#e6d3a3", "#c7a9b5"];
+
+  new Chart(sessionsCanvas, {
+    type: "bar",
+    data: { labels: d.labels, datasets: [{ label: "Séances", data: d.sessions, backgroundColor: palette[2], borderRadius: 6 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { color: muted, precision: 0 }, grid: { color: line } },
+        x: { ticks: { color: muted }, grid: { display: false } }
+      }
+    }
+  });
+
+  new Chart(typesCanvas, {
+    type: "doughnut",
+    data: { labels: d.type_labels, datasets: [{ data: d.type_values, backgroundColor: palette, borderWidth: 0 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { color: muted } } }
+    }
+  });
+})();
+</script>
+{% endblock %}

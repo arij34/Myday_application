@@ -1,0 +1,95 @@
+﻿### templates\planner\session_detail.html
+{% extends "planner/base.html" %}
+{% block title %}{{ session.title|default:session.get_session_type_display }} Â· MyDay{% endblock %}
+{% block heading %}{{ session.title|default:session.get_session_type_display }}{% endblock %}
+{% block content %}
+<div class="section-title"><p class="sport-lead">{{ session.session_date|date:"d/m/Y" }} Â· {{ session.get_session_type_display }} Â· {{ session.get_status_display }}</p><a class="button" href="{% url 'planner:session_edit' session.pk %}">Modifier la sÃ©ance</a></div>
+<section class="card session-detail"><h2>Exercices de la sÃ©ance</h2>{% for exercise in session.exercises.all %}<article class="detail-exercise"><span class="exercise-number">{{ forloop.counter }}</span><div><h3>{{ exercise.name }} <span class="chip">{{ exercise.get_exercise_type_display }}</span></h3><p>{% if exercise.sets %}{{ exercise.sets }} sÃ©ries{% endif %}{% if exercise.repetitions %} Â· {{ exercise.repetitions }} rÃ©pÃ©titions{% endif %}{% if exercise.duration_minutes %} Â· {{ exercise.duration_minutes }} min{% endif %}{% if exercise.load_kg %} Â· {{ exercise.load_kg }} kg{% endif %}</p>{% if exercise.sets_detail.exists %}<div class="set-list"><b>DÃ©tail des sÃ©ries</b>{% for set in exercise.sets_detail.all %}<span>SÃ©rie {{ set.set_number }} Â· {{ set.repetitions|default:"â€”" }} rÃ©pÃ©titions Â· {% if set.load_kg %}{{ set.load_kg }} kg{% else %}charge â€”{% endif %}</span>{% endfor %}</div>{% endif %}{% if exercise.notes %}<small>{{ exercise.notes }}</small>{% endif %}</div><form method="post" action="{% url 'planner:exercise_delete' exercise.pk %}" class="inline">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cet exercice ?">ðŸ—‘ Supprimer</button></form></article>{% empty %}<p class="empty">Aucun exercice enregistrÃ©.</p>{% endfor %}</section>
+{% endblock %}
+
+### templates\planner\exercise_library.html
+{% extends "planner/base.html" %}
+{% block title %}Mes exercices Â· MyDay{% endblock %}
+{% block heading %}Mes exercices{% endblock %}
+{% block content %}
+<div class="section-title library-heading">
+  <div><p class="eyebrow">BibliothÃ¨que personnelle</p><p class="sport-lead">CrÃ©e tes exercices une fois, puis rÃ©utilise-les dans toutes tes sÃ©ances.</p></div>
+  <a class="button" href="{% url 'planner:exercise_create' %}">+ Nouvel exercice</a>
+</div>
+<section class="card library-filters">
+  <form method="get" class="filters">
+    <label>Rechercher<input type="search" name="q" value="{{ query }}" placeholder="Ex. Hip Thrust"></label>
+    <label>Type<select name="type"><option value="">Tous les types</option>{% for value,label in type_choices %}<option value="{{ value }}" {% if value == selected_type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Groupe musculaire<select name="muscle_group"><option value="">Tous les groupes</option>{% for value,label in muscle_group_choices %}<option value="{{ value }}" {% if value == selected_muscle_group %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="button">Filtrer</button>
+  </form>
+</section>
+<section class="exercise-library-grid">
+  {% for exercise in exercises %}
+  <article class="card library-exercise-card">
+    <div class="library-card-top"><span class="exercise-icon">â—ˆ</span><span class="chip">{{ exercise.get_exercise_type_display }}</span></div>
+    <h2>{{ exercise.name }}</h2>
+    <p class="library-muscle">{{ exercise.get_muscle_group_display }}</p>
+    {% if exercise.duration_hint_minutes %}<p class="library-duration">â—· {{ exercise.duration_hint_minutes }} min habituellement</p>{% endif %}
+    {% if exercise.description %}<p>{{ exercise.description|truncatechars:130 }}</p>{% endif %}
+    {% if exercise.personal_notes %}<small>{{ exercise.personal_notes|truncatechars:100 }}</small>{% endif %}
+    <div class="goal-actions"><a href="{% url 'planner:exercise_edit' exercise.pk %}">Modifier</a><form method="post" action="{% url 'planner:exercise_library_delete' exercise.pk %}" class="inline">{% csrf_token %}<button class="link danger" data-confirm="Supprimer cet exercice de la bibliothÃ¨que ? Les sÃ©ances existantes seront conservÃ©es.">ðŸ—‘ Supprimer</button></form></div>
+  </article>
+  {% empty %}<section class="card empty-library"><h2>Ta bibliothÃ¨que est vide</h2><p>Ajoute ton premier exercice pour le retrouver rapidement dans tes sÃ©ances.</p><a class="button" href="{% url 'planner:exercise_create' %}">+ Nouvel exercice</a></section>{% endfor %}
+</section>
+{% endblock %}
+
+### templates\planner\exercise_progress.html
+{% extends "planner/base.html" %}{% load static l10n %}
+{% block title %}Progression sportive Â· MyDay{% endblock %}{% block heading %}Progression sportive{% endblock %}
+{% block content %}
+<section class="card progress-filter"><form method="get" class="filters"><label>Exercice<select name="exercise"><option value="">Tous les exercices</option>{% for name in exercise_names %}<option value="{{ name }}" {% if name == selected_name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label><label>Du<input type="date" name="start" value="{{ start }}"></label><label>Au<input type="date" name="end" value="{{ end }}"></label><button class="button">Filtrer</button></form></section>
+<section class="stats progress-stats"><div class="stat"><span>Charge maximale</span><strong>{% if max_load is not None %}{{ max_load }}<small>kg</small>{% else %}â€”{% endif %}</strong></div><div class="stat"><span>RÃ©pÃ©titions maximales</span><strong>{{ max_repetitions|default:"â€”" }}</strong></div><div class="stat"><span>DerniÃ¨re performance</span><strong>{% if last_entry %}{{ last_entry.session.session_date|date:"d/m" }}{% else %}â€”{% endif %}</strong></div></section>
+{% if entries %}
+  {% if selected_name %}
+  <section class="sport-layout"><section class="card"><h2>Ã‰volution de la charge</h2><div class="chart-box" style="position:relative;height:260px"><canvas id="load-chart" role="img" aria-label="Graphique de l'Ã©volution de la charge"></canvas></div></section><section class="card"><h2>Ã‰volution des rÃ©pÃ©titions</h2><div class="chart-box" style="position:relative;height:260px"><canvas id="reps-chart" role="img" aria-label="Graphique de l'Ã©volution des rÃ©pÃ©titions"></canvas></div></section></section>
+  {% else %}
+  <section class="card" style="margin-bottom:22px"><p class="empty">Choisis un exercice dans le filtre pour afficher ses courbes de charge et de rÃ©pÃ©titions.</p></section>
+  {% endif %}
+{% endif %}
+<section class="card"><h2>Historique rÃ©el{% if selected_name %} Â· {{ selected_name }}{% endif %}</h2>{% if entries %}<div class="progress-table"><div class="progress-header"><span>Date</span><span>SÃ©ries</span><span>RÃ©pÃ©titions</span><span>Charge</span><span>DurÃ©e</span><span>Notes</span></div>{% for entry in entries %}<div class="progress-row"><span>{{ entry.session.session_date|date:"d/m/Y" }}</span><span>{{ entry.sets|default:"â€”" }}</span><span>{{ entry.repetitions|default:"â€”" }}</span><span>{% if entry.load_kg %}{{ entry.load_kg }} kg{% else %}â€”{% endif %}</span><span>{% if entry.duration_minutes %}{{ entry.duration_minutes }} min{% else %}â€”{% endif %}</span><span>{{ entry.notes|default:"â€”"|truncatechars:45 }}</span></div>{% endfor %}</div>{% else %}<p class="empty">Aucune donnÃ©e enregistrÃ©e pour ces filtres.</p>{% endif %}</section>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if entries and selected_name %}
+<script src="{% static 'planner/vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'planner/charts.js' %}"></script>
+<script>
+(function () {
+  var labels = [{% for e in entries %}"{{ e.session.session_date|date:'d/m' }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  var titles = [{% for e in entries %}"{{ e.session.session_date|date:'d/m/Y' }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+  var loads = [{% for e in entries %}{% if e.load_kg %}{{ e.load_kg|unlocalize }}{% else %}null{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}];
+  var reps = [{% for e in entries %}{% if e.repetitions %}{{ e.repetitions }}{% else %}null{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}];
+
+  function has(values) { return values.some(function (v) { return v !== null; }); }
+  function empty(id, text) {
+    document.getElementById(id).parentNode.innerHTML = '<p class="empty">' + text + '</p>';
+  }
+
+  if (has(loads)) {
+    MyDayCharts.create('load-chart', {
+      type: 'line', labels: labels, titles: titles, yTitle: 'Charge (kg)',
+      series: [{ label: 'Charge', data: loads, color: 'c1', fill: true, unit: 'kg' }]
+    });
+  } else {
+    empty('load-chart', 'Aucune charge enregistrÃ©e pour cet exercice.');
+  }
+
+  if (has(reps)) {
+    MyDayCharts.create('reps-chart', {
+      type: 'bar', labels: labels, titles: titles, yTitle: 'RÃ©pÃ©titions',
+      beginAtZero: true, integerY: true,
+      series: [{ label: 'RÃ©pÃ©titions', data: reps, color: 'c2' }]
+    });
+  } else {
+    empty('reps-chart', 'Aucune rÃ©pÃ©tition enregistrÃ©e pour cet exercice.');
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

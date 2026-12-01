@@ -1,0 +1,9 @@
+{% extends "planner/base.html" %}
+{% block title %}{{ title }} · MyDay{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<section class="card form-card exercise-library-form">
+  <div class="form-help"><p class="eyebrow">Bibliothèque personnelle</p><h2>Un exercice réutilisable</h2><p>La durée habituelle est indicative ; les performances seront renseignées séparément dans chaque séance.</p></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">{{ form.as_p }}<div class="form-actions"><a href="{% url 'planner:exercise_library' %}" class="button secondary">Annuler</a><button class="button">Enregistrer l'exercice</button></div></form>
+</section>
+{% endblock %}
